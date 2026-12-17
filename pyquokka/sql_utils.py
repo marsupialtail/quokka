@@ -5,6 +5,7 @@ from datetime import datetime
 from pyarrow import compute
 from functools import partial, reduce
 import operator
+import re
 import polars
 
 def handle_literal(node):
@@ -130,20 +131,23 @@ def evaluate(node):
         
         elif type(node) == sqlglot.expressions.Like:
             assert node.expression.is_string
-            filter = node.expression.this
-            if filter[0] == '%' and filter[-1] == '%' and '%' not in filter[1:-1]:
-                filter = filter[1:-1]
-                return lf.str.contains(filter)
-            elif filter[-1] == '%' and '%' not in filter[:-1]:
-                filter = filter[:-1]
-                return lf.str.starts_with(filter)
-            elif filter[0] == '%' and '%' not in filter[1:]:
-                filter = filter[1:]
-                return lf.str.ends_with(filter)
-            elif '%' not in filter:
-                return lf == filter
-            else:
-                raise Exception
+            pattern = node.expression.this
+            if "_" not in pattern:
+                if "%" not in pattern:
+                    return lf == pattern
+                if pattern.startswith("%") and pattern.endswith("%") and "%" not in pattern[1:-1]:
+                    return lf.str.contains(pattern[1:-1], literal=True)
+                if pattern.endswith("%") and "%" not in pattern[:-1]:
+                    return lf.str.starts_with(pattern[:-1])
+                if pattern.startswith("%") and "%" not in pattern[1:]:
+                    return lf.str.ends_with(pattern[1:])
+
+            # LIKE matches the whole value, including newlines. Only % and _ are wildcards.
+            regex = "".join(
+                ".*" if char == "%" else "." if char == "_" else re.escape(char)
+                for char in pattern
+            )
+            return lf.str.contains("(?s)^" + regex + "$")
         else:
             print(type(node))
             raise Exception("making predicate failed")
