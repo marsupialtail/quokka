@@ -318,10 +318,10 @@ def parse_single_aggregation(expr, prefix = ''):
                   'SUM(agg_0) / SUM(agg_1) AS r')
 
         Input: AVG(x+2) / SUM(x+1) + MIN(x+3)
-        Output: (['MIN(x + 3) as agg_0', 'SUM(x + 2) as agg_1', 'COUNT(*) as agg_2', 'SUM(x + 1) as agg_3'],
+        Output: (['MIN(x + 3) as agg_0', 'SUM(x + 2) as agg_1', 'COUNT(x + 2) as agg_2', 'SUM(x + 1) as agg_3'],
                   '(SUM(agg_1) / SUM(agg_2)) / SUM(agg_3) + MIN(agg_0)')
         
-        Input: (['SUM(a) as agg_0', 'SUM(c) as agg_1', 'COUNT(*) as agg_2', 'MIN(b) as agg_3'],
+        Input: (['SUM(a) as agg_0', 'SUM(c) as agg_1', 'COUNT(c) as agg_2', 'MIN(b) as agg_3'],
                  'SUM(agg_0) / ((SUM(agg_1) / SUM(agg_2)) + MIN(agg_3))')
     """
     e = sqlglot.parse_one(expr)
@@ -339,7 +339,9 @@ def parse_single_aggregation(expr, prefix = ''):
             agg_list.append(new_exp.sql() + " as " + new_name)
             
             count_name = prefix + "agg_" + str(i+1)
-            agg_list.append("COUNT(*) as " + count_name)
+            # AVG excludes rows where its argument evaluates to NULL.
+            count_exp = exp.Count(this=new_exp.this.copy())
+            agg_list.append(count_exp.sql() + " as " + count_name)
             i += 1
             
             if a == e:
@@ -387,11 +389,11 @@ def parse_multiple_aggregations(aggs):
         
     Examples:
         Input: "min(a), max(b), sum(c), avg(d), count(*)"
-        Output: ('MIN(a) as e0_agg_0,MAX(b) as e1_agg_0,SUM(c) as e2_agg_0,SUM(d) as e3_agg_0,COUNT(*) as e3_agg_1,COUNT(*) as e4_agg_0',
+        Output: ('MIN(a) as e0_agg_0,MAX(b) as e1_agg_0,SUM(c) as e2_agg_0,SUM(d) as e3_agg_0,COUNT(d) as e3_agg_1,COUNT(*) as e4_agg_0',
                  'MIN(e0_agg_0) as e0_agg_0,MAX(e1_agg_0) as e1_agg_0,SUM(e2_agg_0) as e2_agg_0,SUM(e3_agg_0) / SUM(e3_agg_1),SUM(e4_agg_0)')
  
         Input: "sum(x)/sum(y) as z, avg(c) as b, avg(d)+avg(e) as k"
-        Output: ('SUM(x) as e0_agg_0,SUM(y) as e0_agg_1,SUM(c) as e1_agg_0,COUNT(*) as e1_agg_1,SUM(d) as e2_agg_0,COUNT(*) as e2_agg_1,SUM(e) as e2_agg_2,COUNT(*) as e2_agg_3',
+        Output: ('SUM(x) as e0_agg_0,SUM(y) as e0_agg_1,SUM(c) as e1_agg_0,COUNT(c) as e1_agg_1,SUM(d) as e2_agg_0,COUNT(d) as e2_agg_1,SUM(e) as e2_agg_2,COUNT(e) as e2_agg_3',
                  'SUM(e0_agg_0) / SUM(e0_agg_1) AS z,(SUM(e1_agg_0) / SUM(e1_agg_1)) AS b,(SUM(e2_agg_0) / SUM(e2_agg_1)) + (SUM(e2_agg_2) / SUM(e2_agg_3)) AS k')
     
     """
