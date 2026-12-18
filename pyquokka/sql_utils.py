@@ -224,9 +224,13 @@ def evaluate(node):
 
 def parquet_condition_decomp(condition):
     
-    def key_to_symbol(k):
-        mapping = {"eq":"==","neq":"!=","lt":"<","lte":"<=","gt":">","gte":">=","in":"in"}
-        return mapping[k]
+    # Arrow expects (field, operator, value), even for SQL like 10 < price.
+    # Each pair gives the operator for a field on the left and on the right.
+    comparisons = {
+        exp.EQ: ("==", "=="), exp.NEQ: ("!=", "!="),
+        exp.LT: ("<", ">"), exp.LTE: ("<=", ">="),
+        exp.GT: (">", "<"), exp.GTE: (">=", "<="),
+    }
     
     conjuncts = list(
                         condition.flatten()
@@ -237,22 +241,18 @@ def parquet_condition_decomp(condition):
     filters = []
     remaining_predicate = sqlglot.exp.TRUE
     for node in conjuncts:
-        if type(node) in {exp.GT, exp.GTE, exp.LT, exp.LTE, exp.EQ, exp.NEQ}:
-            if type(node.left) == exp.Column:
-                if type(node.right) == exp.Literal:
-                    filters.append((node.left.name, key_to_symbol(node.key), handle_literal(node.right)))
+        if type(node) in comparisons:
+            op, reverse_op = comparisons[type(node)]
+            column, value = node.left, node.right
+            if type(column) != exp.Column:
+                column, value, op = value, column, reverse_op
+            if type(column) == exp.Column:
+                if type(value) == exp.Literal:
+                    filters.append((column.name, op, handle_literal(value)))
                     continue
-                # don't handle other types of casts
-                elif is_cast_to_date(node.right):
-                    filters.append((node.left.name, key_to_symbol(node.key), compute.strptime(node.right.name,format="%Y-%m-%d",unit="s")))
-                    continue
-            elif type(node.right) == exp.Column: 
-                if type(node.left) == exp.Literal:
-                    filters.append((handle_literal(node.left), key_to_symbol(node.key), node.right.name))
-                    continue
-                # don't handle other types of casts
-                elif is_cast_to_date(node.left):
-                    filters.append((compute.strptime(node.left.name,format="%Y-%m-%d",unit="s"),  key_to_symbol(node.key), node.right.name))
+                elif is_cast_to_date(value):
+                    date = compute.strptime(value.name, format="%Y-%m-%d", unit="s")
+                    filters.append((column.name, op, date))
                     continue
         elif type(node) == exp.In:
             if type(node.this) == exp.Column:
