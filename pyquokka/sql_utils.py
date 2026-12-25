@@ -83,14 +83,28 @@ def filters_to_expression(filters):
     return reduce(operator.and_, conjunction_members)
 
 
+def count_rows():
+    # polars renamed the row count from count() to len(); count() now needs a column
+    if hasattr(polars, "len"):
+        return polars.len()
+    return polars.count()
+
+
 def evaluate(node):
     node = node.unnest()
     if issubclass(type(node), sqlglot.expressions.AggFunc):
+        # COUNT(*) has no argument to evaluate
+        if type(node) == sqlglot.expressions.Count and isinstance(node.this, exp.Star):
+            return count_rows()
         arg = evaluate(node.this)
         if type(node) == sqlglot.expressions.Sum:
             return arg.sum()
         elif type(node) == sqlglot.expressions.Count:
-            return polars.count()
+            # a constant such as COUNT(1) counts every row
+            if not isinstance(arg, polars.Expr):
+                return count_rows()
+            # only non-null values are counted
+            return arg.is_not_null().sum()
         elif type(node) == sqlglot.expressions.Avg:
             return arg.mean()
         elif type(node) == sqlglot.expressions.Min:
