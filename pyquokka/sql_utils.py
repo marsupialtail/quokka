@@ -86,11 +86,16 @@ def filters_to_expression(filters):
 def evaluate(node):
     node = node.unnest()
     if issubclass(type(node), sqlglot.expressions.AggFunc):
+        if isinstance(node, exp.Count):
+            # SQL counts rows for * and non-null constants, but skips null
+            # expression results. Older Polars Expr.count included nulls.
+            if isinstance(node.this, (exp.Star, exp.Literal, exp.Boolean, exp.Null)):
+                rows = polars.len() if hasattr(polars, "len") else polars.count()
+                return rows * 0 if isinstance(node.this, exp.Null) else rows
+            return evaluate(node.this).is_not_null().sum()
         arg = evaluate(node.this)
         if type(node) == sqlglot.expressions.Sum:
             return arg.sum()
-        elif type(node) == sqlglot.expressions.Count:
-            return polars.count()
         elif type(node) == sqlglot.expressions.Avg:
             return arg.mean()
         elif type(node) == sqlglot.expressions.Min:
