@@ -18,6 +18,11 @@ class SimpleCaseTest(unittest.TestCase):
 			"CASE s WHEN t THEN 10 ELSE 20 END",
 			"CASE s WHEN 'a' THEN 10 ELSE 20 END",
 			"CASE WHEN x THEN 10 ELSE 20 END",
+			"CASE TRUE WHEN x THEN a ELSE b END",
+			"CASE x WHEN TRUE THEN a ELSE b END",
+			"CASE 1 WHEN 1 THEN a ELSE b END",
+			"CASE 1 WHEN 2 THEN a ELSE b END",
+			"CASE a WHEN b THEN a ELSE b END",
 		]
 		for sql in cases:
 			expected = [row[0] for row in con.execute("SELECT " + sql + " FROM data ORDER BY id").fetchall()]
