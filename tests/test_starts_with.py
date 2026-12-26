@@ -64,5 +64,8 @@ class NumericEqualityTest(unittest.TestCase):
         self.assertEqual(frame.select(result.alias("v"))["v"].to_list(), [True, False, None])
         for sql, expected in [("a = 1", [1]), ("1 = 1", [1, 2, None]), ("1 = 2", [])]:
             self.assertEqual(frame.filter(evaluate(parse_one(sql)))["a"].to_list(), expected)
+    def test_scalar_equality_return_type(self):
+        self.assertIs(evaluate(parse_one("1 = 1", read="duckdb")), True)
+        self.assertIs(evaluate(parse_one("1 = 2", read="duckdb")), False)
 if __name__ == "__main__":
 	unittest.main()
