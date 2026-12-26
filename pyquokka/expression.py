@@ -227,7 +227,7 @@ class ExprStringNameSpace:
         """
 
         assert type(s) == str
-        return Expression(self.expr.sqlglot_expr.like("{}*".format(s)))
+        return Expression(self.expr.sqlglot_expr.substr(1, len(s)) == F.lit(s))
     
     def ends_with(self, s):
 

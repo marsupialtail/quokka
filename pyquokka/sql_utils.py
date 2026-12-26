@@ -116,7 +116,9 @@ def evaluate(node):
         elif type(node) == sqlglot.expressions.Sub:
             return lf - rf
         elif type(node) == sqlglot.expressions.EQ:
-            return lf == rf
+            left = lf if isinstance(lf, polars.Expr) else polars.lit(lf)
+            right = rf if isinstance(rf, polars.Expr) else polars.lit(rf)
+            return polars.when(left.is_null() | right.is_null()).then(None).otherwise(left == right)
         elif type(node) == sqlglot.expressions.NEQ:
             return lf != rf
         elif type(node) == sqlglot.expressions.GT:
