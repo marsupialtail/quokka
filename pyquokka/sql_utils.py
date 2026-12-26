@@ -164,6 +164,11 @@ def evaluate(node):
             raise Exception("only support single when in case statement for now")
         when = node.args["ifs"][0]
         predicate = evaluate(when.this)
+        if node.this is not None:
+            base = evaluate(node.this)
+            base = base if isinstance(base, polars.Expr) else polars.lit(base)
+            predicate = predicate if isinstance(predicate, polars.Expr) else polars.lit(predicate)
+            predicate = base.is_not_null() & predicate.is_not_null() & (base == predicate)
         if_true = evaluate(when.args['true'])
         return polars.when(predicate).then(if_true).otherwise(default)
     elif type(node) == sqlglot.expressions.In:
