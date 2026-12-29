@@ -1115,7 +1115,13 @@ class QuokkaContext:
                         conjunct_parents = {col: set(conjunct_schema_mappings[col].keys()) for col in columns}
                         # we need to make sure that all the values in conjunct_parents are the same, otherwise we cannot push this predicate down
                         parents = conjunct_parents[list(conjunct_parents.keys())[0]]
-                        
+
+                        # Filtering the right input of a left join can turn a rejected
+                        # match into an unmatched row. Keep the filter after the join.
+                        if isinstance(node, JoinNode) and node.join_specs[0][0] == "left" and 1 in parents:
+                            new_conjuncts.append(conjunct)
+                            continue
+
                         if all([parents == conjunct_parents[col] for col in conjunct_parents]) and -1 not in parents:
                             for parent in parents:
                                 copied_conjunct = copy.deepcopy(conjunct)
